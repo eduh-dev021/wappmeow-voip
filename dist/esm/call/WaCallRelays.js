@@ -6,6 +6,13 @@ import { buildRelayLatencyStanza } from '../signaling/transport.js';
 import { adoptableRelayEndpoints, adoptedRelayTransport, sameRelayCredentials, sameRelayEndpointSet } from './group-media-plan.js';
 /** The shape the media plan gives a relay endpoint the server listed. */
 function toMediaRelay(endpoint) {
+    /* Sem auth token o relay não entregou credencial de ICE: o token de allocate é grande
+       demais para o ufrag do SDP (limite 4-256 do ICE) e não é ele quem o relay valida na
+       checagem de conectividade. A perna vai então de UDP cru na porta anunciada, onde o
+       ALLOCATE carrega o token correto por STUN — o mesmo critério que uma reemissão de
+       grupo já aplica (adoptedRelayTransport). Com auth token, o transporte continua
+       WebRTC e o ufrag é o auth token, nunca o token de allocate. */
+    const transport = adoptedRelayTransport(endpoint);
     return {
         ip: endpoint.ip,
         port: endpoint.port,
@@ -17,7 +24,8 @@ function toMediaRelay(endpoint) {
         key: endpoint.key,
         relayId: endpoint.relayId,
         name: endpoint.relayName,
-        authTokenId: endpoint.authTokenId
+        authTokenId: endpoint.authTokenId,
+        transport
     };
 }
 /** The relays one call dials: our relaylatency, the reissues it follows, the elected relay. */
@@ -180,11 +188,8 @@ export class WaCallRelays {
             });
             return;
         }
-        const endpoints = elected.map((endpoint) => {
-            const relay = toMediaRelay(endpoint);
-            const transport = adoptedRelayTransport(endpoint);
-            return transport ? { ...relay, transport } : relay;
-        });
+        /* O transporte já sai de toMediaRelay: o critério da reemissão é o mesmo do plano. */
+        const endpoints = elected.map((endpoint) => toMediaRelay(endpoint));
         this.adoptedRelays = {
             endpoints,
             selfPid,

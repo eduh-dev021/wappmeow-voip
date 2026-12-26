@@ -140,8 +140,16 @@ export function parseRelayFromAck(ackNode) {
                     addrLength !== DUAL_STACK_ENDPOINT_BYTES) {
                     continue;
                 }
-                const tokenId = rcNode.attrs?.token_id || '0';
-                const authTokenId = rcNode.attrs?.auth_token_id || '';
+                /* Relay cross-region nomeia o token de allocate com xtoken_id em vez de
+                   token_id; um token_id válido continua vencendo, como no WA Web. Cair no
+                   índice 0 assinaria o allocate com o token de outro relay e o relay
+                   recusa com 452. */
+                const tokenId = rcNode.attrs?.token_id ||
+                    rcNode.attrs?.xtoken_id ||
+                    '0';
+                /* O auth_token_id ausente vale 0: o endpoint referencia o índice zero da
+                   tabela de <auth_token>, e não "nenhuma credencial" (default do WA Web). */
+                const authTokenId = rcNode.attrs?.auth_token_id || '0';
                 const authToken = authTokenId ? authTokens.get(authTokenId) : undefined;
                 const shared = {
                     tokenId,
